@@ -56,6 +56,7 @@ export interface PageText {
   text: string;
   ocr_confidence: number | null;
   error: string | null;
+  first_row: number | null;
 }
 export interface SearchHit {
   id: string;

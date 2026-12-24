@@ -21,7 +21,8 @@ const SURE = 0.9;
 
 function jump(field: string) {
   const target = document.getElementById(field);
-  target?.scrollIntoView({ block: "center" });
+  if (target) target.style.scrollMarginBlock = "6rem"; // clear of the page header and the save bar
+  target?.scrollIntoView({ block: "nearest" }); // as little as possible, so the source stays in view
   if (target instanceof HTMLInputElement) target.focus({ preventScroll: true });
 }
 const toRow = (i: LineItem): Row => ({

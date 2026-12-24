@@ -1,6 +1,6 @@
 "use client";
 import { ChevronLeft, ChevronRight, FileX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { Choice, Nothing, Problem } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,7 @@ export function PageView({ doc, invoice, focus }: { doc: Doc; invoice: Invoice; 
       {text.error && <div className="p-3 pb-0"><Problem error={text.error} /></div>}
       <div ref={frame} className="overflow-auto bg-muted/60 lg:max-h-[calc(100dvh-8.75rem)]">
         {asText ? (
-          !current ? !text.error && <Skeleton className="m-4 h-64" /> : sheet ? <Sheet text={current.text} /> : (
+          !current ? !text.error && <Skeleton className="m-4 h-64" /> : sheet ? <Sheet key={current.page_no} text={current.text} firstRow={current.first_row ?? 1} source={(focus ?? invoice.evidence.invoice_number)?.raw ?? ""} exact={focus != null} /> : (
             <div className="bg-card p-4">
               {current.ocr_confidence != null && <p className="mb-3 text-muted-foreground">Read with OCR, {Math.round(current.ocr_confidence * 100)}% confidence.</p>}
               <pre className="font-mono text-xs/relaxed whitespace-pre-wrap">{current.error ?? (current.text || "This page has no text.")}</pre>
@@ -61,12 +61,42 @@ export function PageView({ doc, invoice, focus }: { doc: Doc; invoice: Invoice; 
   );
 }
 
-function Sheet({ text }: { text: string }) {
+/** Finds the cell a value came from: "Register!H2: 20817.21", or "Total 59673.54" in a sheet laid out like a form. */
+function locate(rows: string[][], firstRow: number, source: string): [number, number] | null {
+  const ref = /!([A-Z]+)(\d+): /.exec(source);
+  if (ref) {
+    const row = Number(ref[2]) - firstRow;
+    const column = [...ref[1]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+    return rows[row] ? [row, column] : null;
+  }
+  const row = source ? rows.findIndex((r) => r.filter(Boolean).join(" ").includes(source)) : -1;
+  return row < 0 ? null : [row, rows[row].findLastIndex((c) => c !== "" && source.endsWith(c))];
+}
+
+function Sheet({ text, firstRow, source, exact }: { text: string; firstRow: number; source: string; exact: boolean }) {
+  const table = useRef<HTMLTableElement>(null);
+  const rows = useMemo(() => text.split("\n").map((r) => r.split("\t")), [text]);
+  const [row, column] = useMemo(() => locate(rows, firstRow, source), [rows, firstRow, source]) ?? [-1, -1];
+
+  // Scroll only the frame around the table, never the whole page.
+  useEffect(() => {
+    const frame = table.current?.parentElement;
+    const tr = table.current?.rows[row];
+    if (!frame || !tr) return;
+    const cell = exact ? tr.cells[column + 1] : undefined; // the first cell is the row number
+    frame.scrollTo({
+      top: tr.offsetTop - frame.clientHeight / 2,
+      left: cell ? cell.offsetLeft + cell.offsetWidth / 2 - frame.clientWidth / 2 : 0,
+    });
+  }, [row, column, exact]);
+
   return (
-    <table className="border-collapse bg-card text-xs"><tbody>
-      {text.split("\n").map((row, i) => (
-        <tr key={i}><th scope="row" className="sticky left-0 border bg-muted px-2 text-right font-normal text-muted-foreground tabular-nums">{i + 1}</th>
-          {row.split("\t").map((c, j) => <td key={j} className="border px-2 py-1 whitespace-nowrap">{c}</td>)}</tr>
+    <table ref={table} className="relative border-collapse bg-card text-xs"><tbody>
+      {rows.map((cells, i) => (
+        <tr key={i} className={i === row ? "bg-amber-50" : undefined}>
+          <th scope="row" className="sticky left-0 border bg-muted px-2 text-right font-normal text-muted-foreground tabular-nums">{firstRow + i}</th>
+          {cells.map((c, j) => <td key={j} className={`border px-2 py-1 whitespace-nowrap ${exact && i === row && j === column ? "bg-amber-300/35 outline-2 -outline-offset-2 outline-amber-600" : ""}`}>{c}</td>)}
+        </tr>
       ))}
     </tbody></table>
   );
