@@ -1,20 +1,37 @@
 "use client";
+import { FileStack, GitCompareArrows, ScanText, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
 
-const LINKS = [["/", "Documents"], ["/search", "Search"], ["/compare", "Cross-check"]];
+const LINKS = [
+  { href: "/", label: "Documents", icon: FileStack },
+  { href: "/search", label: "Search", icon: Search },
+  { href: "/compare", label: "Cross-check", icon: GitCompareArrows },
+];
 
 export function Nav() {
   const path = usePathname();
   return (
-    <header className="top">
-      <Link href="/" className="brand">Document Intelligence</Link>
-      <nav aria-label="Main">
-        {LINKS.map(([href, label]) => {
-          const active = href === "/" ? path === "/" || path.startsWith("/documents") : path.startsWith(href);
-          return <Link key={href} href={href} aria-current={active ? "page" : undefined}>{label}</Link>;
-        })}
-      </nav>
+    <header className="sticky top-0 z-40 border-b bg-card">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:gap-8 sm:px-6">
+        <Link href="/" aria-label="Document Intelligence" className="flex items-center gap-2.5 rounded-md font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><ScanText className="size-4.5" aria-hidden /></span>
+          <span className="hidden md:inline">Document Intelligence</span>
+        </Link>
+        <nav aria-label="Main" className="flex gap-1">
+          {LINKS.map(({ href, label, icon: Icon }) => {
+            const active = href === "/" ? path === "/" || path.startsWith("/documents") : path.startsWith(href);
+            return (
+              <Link key={href} href={href} aria-current={active ? "page" : undefined}
+                className={cn("flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                  active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+                <Icon className="hidden size-4 sm:block" aria-hidden />{label}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
     </header>
   );
 }

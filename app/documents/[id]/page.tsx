@@ -1,18 +1,29 @@
 "use client";
+import { Braces, ChevronLeft, ChevronRight, CircleCheck, Download, RotateCw, Trash2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import useSWR from "swr";
 import { InvoiceForm } from "@/components/invoice-form";
 import { PageView } from "@/components/page-view";
-import { Problem, Status } from "@/components/ui";
+import { FileIcon, Nothing, Notice, Problem, Status } from "@/components/common";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import { get, send, type DocDetail, type Evidence, type Invoice } from "@/lib/api";
 import { plural, seconds, time } from "@/lib/format";
 
 const CHUNK = 100;
 
 export default function Page() {
-  return <Suspense><Review /></Suspense>;
+  return <Suspense fallback={<Loading />}><Review /></Suspense>;
 }
 
 function Review() {
@@ -42,73 +53,84 @@ function Review() {
     setError(null);
     try { await action(); } catch (e) { setError(e); }
   }
-  if (doc.error) return <><Problem error={doc.error} /><Link href="/">Back to documents</Link></>;
-  if (!d) return <p className="empty">Loading</p>;
+  if (doc.error) return <><Problem error={doc.error} /><Button asChild variant="outline"><Link href="/">Back to documents</Link></Button></>;
+  if (!d) return <Loading />;
 
   return (
     <>
-      <div className="title">
-        <div>
-          <Link href="/" className="back">Documents</Link>
-          <h1>{d.filename}</h1>
-          <p className="facts">
-            <Status value={d.status} />
-            {d.page_count != null && <span>{plural(d.page_count, d.kind === "pdf" || d.kind === "image" ? "page" : "part")}</span>}
-            {ready && <span>{plural(d.invoice_count, "invoice")}</span>}
-            {d.processing_seconds != null && <span>Processed in {seconds(d.processing_seconds)}</span>}
-          </p>
+      <Link href="/" className="mb-3 inline-flex items-center gap-1 rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"><ChevronLeft className="size-4" aria-hidden />Documents</Link>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <FileIcon kind={d.kind} />
+          <div className="min-w-0">
+            <h1 className="text-2xl leading-9 font-semibold tracking-tight wrap-anywhere">{d.filename}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
+              <Status value={d.status} />
+              {d.page_count != null && <span>{plural(d.page_count, d.kind === "pdf" || d.kind === "image" ? "page" : "part")}</span>}
+              {ready && <span>{plural(d.invoice_count, "invoice")}</span>}
+              {ready && d.processing_seconds != null && <span>Processed in {seconds(d.processing_seconds)}</span>}
+            </p>
+          </div>
         </div>
-        <div className="actions">
-          <a className="button" href={`/api/documents/${id}/file`}>Download original</a>
-          <a className="button" href={`/api/documents/${id}/result?limit=500`} target="_blank" rel="noreferrer">View JSON</a>
-          <Confirm label="Reprocess" question="Read the file again? This replaces all results and corrections." yes="Reprocess"
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><a href={`/api/documents/${id}/file`}><Download />Original</a></Button>
+          <Button asChild variant="outline"><a href={`/api/documents/${id}/result?limit=500`} target="_blank" rel="noreferrer"><Braces />JSON</a></Button>
+          <Confirm label="Reprocess" icon={RotateCw} title="Read the file again?" text="This replaces all results and corrections."
             onYes={() => act(async () => { await send("POST", `/documents/${id}/reprocess`); setIndex(0); setFocus(null); doc.mutate(); })} />
-          <Confirm label="Delete" question="Delete this document and its results?" yes="Delete"
+          <Confirm label="Delete" icon={Trash2} title="Delete this document?" text="The file, its results and your corrections are deleted for good." danger
             onYes={() => act(async () => { await send("DELETE", `/documents/${id}`); router.push("/"); })} />
         </div>
       </div>
       <Problem error={error ?? result.error} />
-      {d.error && <p className={`notice ${d.status === "failed" ? "bad" : "warn"}`}>{d.error}</p>}
+      {d.error && <Notice tone={d.status === "failed" ? "bad" : "warn"}>{d.error}</Notice>}
       {busy(d) && !ready && (
-        <div className="working">
-          <p>{d.status === "queued" ? "Waiting for a free worker" : d.page_count ? `Reading page ${Math.min(d.pages_done + 1, d.page_count)} of ${d.page_count}` : "Opening the file"}</p>
-          <progress max={d.page_count ?? 1} value={d.page_count ? d.pages_done : undefined} aria-label="Progress" />
-        </div>
+        <Card className="mx-auto mt-10 max-w-md px-6 py-8">
+          <p role="status" className="text-center font-medium tabular-nums">{d.status === "queued" ? "Waiting for a free worker" : d.page_count ? `Reading page ${Math.min(d.pages_done + 1, d.page_count)} of ${d.page_count}` : "Opening the file"}</p>
+          <Progress className="h-1.5" value={d.page_count ? (d.pages_done / d.page_count) * 100 : 0} aria-label="Progress" />
+        </Card>
       )}
-      {d.llm_status === "pending" && ready && <p className="notice">Gemini is checking values the rules were unsure about. You can already work with the rest.</p>}
+      {d.llm_status === "pending" && ready && <Notice tone="busy">Gemini is checking values the rules were unsure about. You can already work with the rest.</Notice>}
 
       {ready && (d.invoice_count > 1 || onlyReview) && (
-        <div className="switcher">
-          <button disabled={index === 0} onClick={() => go(index - 1)}>Previous</button>
-          <label>Invoice{" "}
-            <input type="number" min={1} max={total} value={Math.min(index + 1, total)} aria-label="Invoice position"
-              onChange={(e) => { const n = Number(e.target.value); if (n >= 1 && n <= total) go(n - 1); }} /> of {total}</label>
-          <button disabled={index >= total - 1} onClick={() => go(index + 1)}>Next</button>
-          <label className="check"><input type="checkbox" checked={onlyReview} onChange={(e) => { setOnlyReview(e.target.checked); go(0); }} /> Only those that need review ({d.review_count})</label>
+        <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex items-center gap-1 text-sm">
+            <Button variant="outline" size="icon" disabled={index === 0} onClick={() => go(index - 1)} aria-label="Previous invoice"><ChevronLeft /></Button>
+            <Label htmlFor="position" className="ml-2">Invoice</Label>
+            <Input id="position" type="number" min={1} max={total} className="mx-1 w-20 bg-card text-center tabular-nums" value={Math.min(index + 1, total)}
+              onChange={(e) => { const n = Number(e.target.value); if (n >= 1 && n <= total) go(n - 1); }} />
+            <span className="mr-2 text-muted-foreground tabular-nums">of {total.toLocaleString("en")}</span>
+            <Button variant="outline" size="icon" disabled={index >= total - 1} onClick={() => go(index + 1)} aria-label="Next invoice"><ChevronRight /></Button>
+          </div>
+          <Label className="cursor-pointer font-normal"><Checkbox className="bg-card" checked={onlyReview} onCheckedChange={(on) => { setOnlyReview(on === true); go(0); }} />Only those that need review ({d.review_count.toLocaleString("en")})</Label>
         </div>
       )}
-      {ready && onlyReview && total === 0 && <p className="empty">Nothing left to review in this document.</p>}
+      {ready && onlyReview && result.data && total === 0 && <Card><Nothing icon={CircleCheck} title="Nothing left to review">Every invoice in this document is valid or approved.</Nothing></Card>}
       {ready && invoice && (
-        <div className="split">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
           <PageView doc={d} invoice={invoice} focus={focus} />
           <InvoiceForm key={invoice.id} invoice={invoice} onFocus={setFocus} onSaved={reload} />
         </div>
       )}
-      <details className="history">
-        <summary>Processing history</summary>
-        <ol>{d.events.map((e, i) => <li key={i}><time>{time(e.created_at)}</time> {e.message}</li>)}</ol>
+      <details className="mt-8 text-sm">
+        <summary className="w-fit cursor-pointer rounded-md font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">Processing history</summary>
+        <ol className="mt-3 space-y-1.5 text-muted-foreground">{d.events.map((e, i) => <li key={i} className="flex gap-4"><time className="w-28 shrink-0 tabular-nums">{time(e.created_at)}</time><span className="text-foreground">{e.message}</span></li>)}</ol>
       </details>
     </>
   );
 }
 
-function Confirm({ label, question, yes, onYes }: { label: string; question: string; yes: string; onYes: () => void }) {
-  const [open, setOpen] = useState(false);
-  if (!open) return <button onClick={() => setOpen(true)}>{label}</button>;
+function Loading() {
+  return <div aria-busy="true" aria-label="Loading"><Skeleton className="mb-6 h-16 max-w-md" /><div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-[36rem] rounded-xl" /><Skeleton className="h-[36rem] rounded-xl" /></div></div>;
+}
+
+function Confirm({ label, icon: Icon, title, text, danger, onYes }: { label: string; icon: LucideIcon; title: string; text: string; danger?: boolean; onYes: () => void }) {
   return (
-    <span className="confirm" role="group" aria-label={question}>
-      {question} <button className="danger" autoFocus onClick={() => { setOpen(false); onYes(); }}>{yes}</button>
-      <button onClick={() => setOpen(false)}>Cancel</button>
-    </span>
+    <AlertDialog>
+      <AlertDialogTrigger asChild><Button variant={danger ? "destructive" : "outline"}><Icon />{label}</Button></AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{text}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction variant={danger ? "destructive" : "default"} onClick={onYes}>{label}</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

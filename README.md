@@ -1,6 +1,6 @@
 # Web interface
 
-Next.js (App Router), React and TypeScript. Start the backend first (see [invoice-intelligence-backend](https://github.com/samiulislam09/invoice-intelligence-backend)).
+Next.js (App Router), React and TypeScript, with [shadcn/ui](https://ui.shadcn.com) and Tailwind CSS. Colours are set in `app/globals.css`. Start the backend first (see [invoice-intelligence-backend](https://github.com/samiulislam09/invoice-intelligence-backend)).
 
 ```bash
 npm install

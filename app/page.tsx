@@ -1,16 +1,25 @@
 "use client";
+import { CloudUpload, FileSearch, Inbox, Search } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import useSWR from "swr";
-import { Problem, Status } from "@/components/ui";
+import { Choice, FileIcon, Nothing, Notice, Pager, Problem, Status, Title } from "@/components/common";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { get, upload, type Doc, type DocStatus, type UploadResult } from "@/lib/api";
 import { plural, seconds, size, time } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 const PAGE = 25;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv";
 const FILTERS: [DocStatus | "", string][] = [
   ["", "All"], ["needs_review", "Needs review"], ["processing", "Processing"], ["completed", "Done"], ["failed", "Failed"],
 ];
+const WIDE = "hidden md:table-cell";
 type Stats = { documents: Partial<Record<DocStatus, number>>; llm_enabled: boolean };
 
 export default function Documents() {
@@ -27,44 +36,44 @@ export default function Documents() {
   const refresh = () => { list.mutate(); stats.mutate(); };
   const counts = stats.data?.documents ?? {};
   const total = list.data?.total ?? 0;
+  const all = Object.values(counts).reduce((a, b) => a + b, 0);
 
   return (
     <>
-      <h1>Documents</h1>
+      <Title lead="Upload invoices and receipts. Values are read, checked, and flagged when something doesn't add up.">Documents</Title>
       <Uploader onDone={refresh} />
       {stats.data && !stats.data.llm_enabled && (
-        <p className="hint">Gemini is off because no key is set. Clear documents are still read in full; unclear values are flagged for review.</p>
+        <Notice>Gemini is off because no key is set. Clear documents are still read in full; unclear values are flagged for review.</Notice>
       )}
-      <div className="toolbar">
-        <div className="tabs" role="group" aria-label="Filter by status">
-          {FILTERS.map(([value, label]) => {
-            const n = value ? counts[value] ?? 0 : Object.values(counts).reduce((a, b) => a + b, 0);
-            return (
-              <button key={value} aria-pressed={status === value} onClick={() => { setStatus(value); setOffset(0); }}>
-                {label} <span className="count">{n}</span>
-              </button>
-            );
-          })}
+      <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Choice label="Filter by status" value={status} onChange={(v) => { setStatus(v); setOffset(0); }}
+          options={FILTERS.map(([value, label]) => [value, label, value ? counts[value] ?? 0 : all] as const)} />
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input type="search" placeholder="Find by file name" aria-label="Find by file name" className="h-9 bg-card pl-8" value={name}
+            onChange={(e) => { setName(e.target.value); setOffset(0); }} />
         </div>
-        <input type="search" placeholder="Find by file name" aria-label="Find by file name" value={name}
-          onChange={(e) => { setName(e.target.value); setOffset(0); }} />
       </div>
       <Problem error={list.error} />
-      {list.data && (list.data.documents.length ? (
-        <table className="list">
-          <thead><tr><th>File</th><th>Status</th><th className="num">Invoices</th><th className="num">Pages</th><th className="num">Time taken</th><th>Uploaded</th></tr></thead>
-          <tbody>{list.data.documents.map((d) => <Row key={d.id} doc={d} />)}</tbody>
-        </table>
-      ) : (
-        <p className="empty">{status || name ? "No documents match this filter." : "No documents yet. Add some above to get started."}</p>
-      ))}
-      {total > PAGE && (
-        <div className="pager">
-          <button disabled={!offset} onClick={() => setOffset(offset - PAGE)}>Previous</button>
-          <span>{offset + 1} to {Math.min(offset + PAGE, total)} of {total}</span>
-          <button disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>Next</button>
-        </div>
+      {!list.data && !list.error && <Skeleton className="h-96 rounded-xl" />}
+      {list.data && (
+        <Card className="py-0">
+          {list.data.documents.length ? (
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent [&>th]:text-muted-foreground">
+                  <TableHead className="pl-4">File</TableHead><TableHead>Status</TableHead>
+                  <TableHead className={cn(WIDE, "text-right")}>Invoices</TableHead><TableHead className={cn(WIDE, "text-right")}>Pages</TableHead>
+                  <TableHead className={cn(WIDE, "text-right")}>Time taken</TableHead><TableHead className={cn(WIDE, "pr-4 pl-8")}>Uploaded</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>{list.data.documents.map((d) => <Row key={d.id} doc={d} />)}</TableBody>
+            </Table>
+          ) : status || name ? <Nothing icon={FileSearch} title="No documents match">Try another status or file name.</Nothing>
+            : <Nothing icon={Inbox} title="No documents yet">Add some above to get started.</Nothing>}
+        </Card>
       )}
+      <Pager offset={offset} size={PAGE} total={total} onChange={setOffset} />
     </>
   );
 }
@@ -72,22 +81,29 @@ export default function Documents() {
 function Row({ doc: d }: { doc: Doc }) {
   const reading = d.status === "processing" && d.page_count;
   return (
-    <tr>
-      <td>
-        <Link href={`/documents/${d.id}`} className="file">{d.filename}</Link>
-        <span className="sub">{d.kind.toUpperCase()}, {size(d.size_bytes)}</span>
-        {d.error && <span className="sub error">{d.error}</span>}
-      </td>
-      <td>
+    <TableRow className="relative">
+      <TableCell className="w-full max-w-0 py-3 pl-4 whitespace-normal">
+        <div className="flex items-center gap-3">
+          <FileIcon kind={d.kind} />
+          <div className="min-w-0">
+            <Link href={`/documents/${d.id}`} className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{d.filename}</Link>
+            <span className={cn("block text-xs", d.error ? "text-destructive" : "text-muted-foreground")}>{d.error ?? `${d.kind.toUpperCase()}, ${size(d.size_bytes)}`}</span>
+          </div>
+        </div>
+      </TableCell>
+      <TableCell className="min-w-36 pr-4">
         <Status value={d.status} />
-        {reading ? <progress max={d.page_count!} value={d.pages_done} aria-label={`Reading ${d.filename}`} /> : null}
-        {d.llm_status === "pending" && <span className="sub">Gemini is checking unclear values</span>}
-      </td>
-      <td className="num">{d.invoice_count || "–"}{d.review_count > 0 && d.invoice_count > 1 && <span className="sub">{d.review_count} to review</span>}</td>
-      <td className="num">{reading ? `${d.pages_done} of ${d.page_count}` : d.page_count ?? "–"}</td>
-      <td className="num">{seconds(d.processing_seconds) || "–"}</td>
-      <td className="when">{time(d.created_at)}</td>
-    </tr>
+        {reading ? <Progress className="mt-2 h-1.5" value={(d.pages_done / d.page_count!) * 100} aria-label={`Reading ${d.filename}`} /> : null}
+        {d.llm_status === "pending" && <span className="mt-1 block text-xs text-muted-foreground">Gemini is checking</span>}
+      </TableCell>
+      <TableCell className={cn(WIDE, "text-right tabular-nums")}>
+        {d.invoice_count ? d.invoice_count.toLocaleString("en") : "–"}
+        {d.review_count > 0 && d.invoice_count > 1 && <span className="block text-xs text-warning">{d.review_count.toLocaleString("en")} to review</span>}
+      </TableCell>
+      <TableCell className={cn(WIDE, "text-right tabular-nums")}>{reading ? `${d.pages_done} of ${d.page_count}` : d.page_count?.toLocaleString("en") ?? "–"}</TableCell>
+      <TableCell className={cn(WIDE, "text-right tabular-nums")}>{d.status === "failed" ? "–" : seconds(d.processing_seconds) || "–"}</TableCell>
+      <TableCell className={cn(WIDE, "pr-4 pl-8 text-muted-foreground tabular-nums")}>{time(d.created_at)}</TableCell>
+    </TableRow>
   );
 }
 
@@ -115,24 +131,30 @@ function Uploader({ onDone }: { onDone: () => void }) {
   }
   const queued = results.filter((r) => r.status === "queued").length;
   return (
-    <section>
-      <div className={`drop ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); start([...e.dataTransfer.files]); }}>
-        <input ref={input} id="files" type="file" multiple accept={ACCEPT} disabled={progress !== null}
+    <section aria-label="Upload">
+      <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); start([...e.dataTransfer.files]); }}
+        className={cn("mb-4 flex min-h-32 flex-wrap items-center gap-x-5 gap-y-4 rounded-xl border-2 border-dashed border-input bg-card p-6 transition-colors", over && "border-primary bg-accent")}>
+        <span className="grid size-12 place-items-center rounded-xl bg-accent text-accent-foreground"><CloudUpload className="size-6" aria-hidden /></span>
+        <div className="min-w-60 flex-1">
+          {progress === null ? (
+            <><p className="font-medium">Drop files here</p><p className="text-sm text-muted-foreground">PDF, JPG, PNG, TIFF, Excel or CSV, up to 500 MB each</p></>
+          ) : (
+            <><p className="mb-2 font-medium tabular-nums">{progress < 1 ? `Uploading, ${Math.round(progress * 100)}%` : "Checking files"}</p>
+              <Progress className="h-1.5 max-w-md" value={progress * 100} aria-label="Uploading" /></>
+          )}
+        </div>
+        <input ref={input} id="files" type="file" multiple accept={ACCEPT} disabled={progress !== null} className="peer sr-only"
           onChange={(e) => start([...(e.target.files ?? [])])} />
-        {progress === null ? (
-          <><label htmlFor="files" className="button primary">Choose files</label><span>or drop them here. PDF, JPG, PNG, TIFF, Excel or CSV, up to 500 MB each.</span></>
-        ) : (
-          <><progress max={1} value={progress} aria-label="Uploading" /><span>{progress < 1 ? `Uploading, ${Math.round(progress * 100)}%` : "Checking files"}</span></>
-        )}
+        <label htmlFor="files" className={cn(buttonVariants({ size: "lg" }), "cursor-pointer px-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-disabled:pointer-events-none peer-disabled:opacity-50")}>Choose files</label>
       </div>
       <Problem error={error} />
       <div aria-live="polite">
-        {queued > 0 && <p className="notice good">{plural(queued, "file")} added.</p>}
+        {queued > 0 && <Notice tone="good">{plural(queued, "file")} added.</Notice>}
         {results.filter((r) => r.status !== "queued").map((r, i) => (
-          <p key={i} className={`notice ${r.status === "rejected" ? "bad" : "warn"}`}>
-            <strong>{r.filename}</strong>: {r.message} {r.document_id && <Link href={`/documents/${r.document_id}`}>Open it</Link>}
-          </p>
+          <Notice key={i} tone={r.status === "rejected" ? "bad" : "warn"}>
+            <strong className="font-medium">{r.filename}</strong>: {r.message} {r.document_id && <Link className="underline underline-offset-3" href={`/documents/${r.document_id}`}>Open it</Link>}
+          </Notice>
         ))}
       </div>
     </section>
