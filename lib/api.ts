@@ -1,0 +1,139 @@
+export type DocStatus = "queued" | "processing" | "completed" | "needs_review" | "failed";
+export type InvoiceStatus = "valid" | "needs_review" | "approved";
+
+export interface Doc {
+  id: string;
+  filename: string;
+  kind: "pdf" | "image" | "xlsx" | "xls" | "csv";
+  size_bytes: number;
+  status: DocStatus;
+  llm_status: "none" | "pending" | "done" | "skipped" | "failed";
+  page_count: number | null;
+  pages_done: number;
+  error: string | null;
+  created_at: string;
+  processing_seconds: number | null;
+  invoice_count: number;
+  review_count: number;
+}
+export interface DocDetail extends Doc {
+  events: { stage: string; message: string; created_at: string }[];
+}
+export interface Evidence {
+  confidence: number;
+  source: "rule" | "sheet" | "llm" | "manual";
+  page: number | null;
+  raw: string;
+  bbox: [number, number, number, number] | null;
+  options?: string[];
+}
+export interface LineItem {
+  description: string | null;
+  quantity: string | null;
+  unit_price: string | null;
+  amount: string | null;
+}
+export const FIELDS = [
+  "invoice_number", "invoice_date", "supplier_name", "customer_name", "currency",
+  "subtotal", "discount", "shipping", "tax", "total",
+] as const;
+export type Field = (typeof FIELDS)[number];
+export type Invoice = Record<Field, string | null> & {
+  id: string;
+  document_id: string;
+  seq: number;
+  page_from: number;
+  page_to: number;
+  status: InvoiceStatus;
+  line_items: LineItem[];
+  issues: { code: string; severity: "error" | "warning" | "info"; field: string | null; message: string }[];
+  evidence: Partial<Record<Field, Evidence>>;
+};
+export interface PageText {
+  page_no: number;
+  label: string | null;
+  method: "digital" | "ocr" | "sheet" | "failed";
+  text: string;
+  ocr_confidence: number | null;
+  error: string | null;
+}
+export interface SearchHit {
+  id: string;
+  document_id: string;
+  seq: number;
+  filename: string;
+  kind: string;
+  page_from: number;
+  page_to: number;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  supplier_name: string | null;
+  customer_name: string | null;
+  currency: string | null;
+  total: string | null;
+  status: InvoiceStatus;
+  snippet: string | null;
+  similarity: number | null;
+}
+export type Brief = Record<string, string | null> & { id: string; seq: number; page: number };
+export interface Crosscheck {
+  id: string;
+  left_id: string;
+  right_id: string;
+  left_name: string;
+  right_name: string;
+  created_at: string;
+  summary: { match: number; mismatch: number; left_only: number; right_only: number };
+  results: {
+    status: "match" | "mismatch" | "left_only" | "right_only";
+    matched_by?: string;
+    left: Brief | null;
+    right: Brief | null;
+    differences: { field: string; label: string; left: string | null; right: string | null; kind: string; delta?: string }[];
+  }[];
+}
+export interface UploadResult {
+  filename: string;
+  document_id: string | null;
+  status: "queued" | "duplicate" | "rejected";
+  message: string | null;
+}
+
+export class ApiError extends Error {}
+
+function message(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) return detail.map((d) => `${(d.loc ?? []).slice(1).join(" ")}: ${d.msg}`).join(". ");
+  return `Something went wrong (${status}).`;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, init);
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(message(body, response.status));
+  return body as T;
+}
+export const get = <T,>(path: string) => api<T>(path);
+export const send = <T,>(method: string, path: string, body?: unknown) =>
+  api<T>(path, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+/** fetch has no upload progress, XMLHttpRequest does. */
+export function upload(files: File[], onProgress: (part: number) => void): Promise<UploadResult[]> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    const request = new XMLHttpRequest();
+    request.open("POST", "/api/documents");
+    request.responseType = "json";
+    request.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    request.onload = () =>
+      request.status < 300 ? resolve(request.response) : reject(new ApiError(message(request.response, request.status)));
+    request.onerror = () => reject(new ApiError("The upload was interrupted. Check that the app is running."));
+    request.send(form);
+  });
+}
