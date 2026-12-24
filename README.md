@@ -1,10 +1,10 @@
 # Web interface
 
-Next.js (App Router), React and TypeScript. Start the backend first (see [`../backend/README.md`](../backend/README.md)).
+Next.js (App Router), React and TypeScript. Start the backend first (see [invoice-intelligence-backend](https://github.com/samiulislam09/invoice-intelligence-backend)).
 
 ```bash
 npm install
-cp .env.example .env.local     # then set API_KEY to the value in backend/.env
+cp .env.example .env.local     # then set API_KEY to the value in the backend's .env
 npm run build && npm start     # http://127.0.0.1:3210   (npm run dev while developing)
 ```
 
