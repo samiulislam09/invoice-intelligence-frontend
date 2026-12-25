@@ -148,17 +148,22 @@ export const send = <T,>(method: string, path: string, body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-/** fetch has no upload progress, XMLHttpRequest does. */
-export function upload(files: File[], onProgress: (part: number) => void): Promise<UploadResult[]> {
+/**
+ * On hosts that limit uploads the files go straight to the backend, with a ticket that allows only that.
+ * fetch has no upload progress, XMLHttpRequest does.
+ */
+export async function upload(files: File[], onProgress: (part: number) => void): Promise<UploadResult[]> {
+  const direct = await send<{ url: string | null; ticket: string | null }>("POST", "/documents/ticket");
   return new Promise((resolve, reject) => {
     const form = new FormData();
     files.forEach((f) => form.append("files", f));
     const request = new XMLHttpRequest();
-    request.open("POST", "/api/documents");
+    request.open("POST", direct.url ?? "/api/documents");
+    if (direct.url) request.setRequestHeader("authorization", `Bearer ${direct.ticket}`);
     request.responseType = "json";
     request.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     request.onload = () => {
-      expired(request.status, "/documents");
+      if (!direct.url) expired(request.status, "/documents");
       if (request.status < 300) resolve(request.response);
       else reject(new ApiError(message(request.response, request.status)));
     };

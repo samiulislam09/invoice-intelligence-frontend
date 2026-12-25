@@ -110,6 +110,7 @@ function Row({ doc: d }: { doc: Doc }) {
   );
 }
 
+const MAX_MB = process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? "500"; // as MAX_UPLOAD_MB in the backend
 function Uploader({ onDone }: { onDone: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -141,7 +142,7 @@ function Uploader({ onDone }: { onDone: () => void }) {
         <span className="grid size-12 place-items-center rounded-xl bg-accent text-accent-foreground"><CloudUpload className="size-6" aria-hidden /></span>
         <div className="min-w-60 flex-1">
           {progress === null ? (
-            <><p className="font-medium">Drop files here</p><p className="text-sm text-muted-foreground">PDF, JPG, PNG, TIFF, Excel or CSV, up to 500 MB each</p></>
+            <><p className="font-medium">Drop files here</p><p className="text-sm text-muted-foreground">PDF, JPG, PNG, TIFF, Excel or CSV, up to {MAX_MB} MB each</p></>
           ) : (
             <><p className="mb-2 font-medium tabular-nums">{progress < 1 ? `Uploading, ${Math.round(progress * 100)}%` : "Checking files"}</p>
               <Progress className="h-1.5 max-w-md" value={progress * 100} aria-label="Uploading" /></>
