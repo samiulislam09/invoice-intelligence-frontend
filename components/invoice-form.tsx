@@ -140,7 +140,7 @@ export function InvoiceForm({ invoice, onFocus, onSaved }: { invoice: Invoice; o
             <h3 id="line_items" className="mb-2 scroll-mt-20 font-semibold">Line items</h3>
             {rowIssues.map((i, n) => <Notice key={n} tone="warn" className="mb-2">{i.message}</Notice>)}
             {shownRows.length > 0 ? (
-              <div className="-mx-1 overflow-x-auto px-1">
+              <div className="relative -mx-1 overflow-x-auto px-1">
                 <table className="w-full min-w-120">
                   <thead><tr className="text-left text-xs text-muted-foreground [&>th]:px-1 [&>th]:pb-1.5 [&>th]:font-medium">
                     <th className="w-[46%]">Description</th><th className="text-right">Quantity</th><th className="text-right">Unit price</th><th className="text-right">Amount</th><th className="w-8"><span className="sr-only">Remove</span></th>
@@ -184,6 +184,11 @@ export function InvoiceForm({ invoice, onFocus, onSaved }: { invoice: Invoice; o
 }
 
 function clean(value: string, amount: boolean): string | null {
-  const text = amount ? value.replace(/[,\s]/g, "") : value.trim();
+  let text = value.trim();
+  if (amount) {
+    text = text.replace(/\s/g, "");
+    // Only commas between thousands. "12,50" is sent as it is and refused, never read as 1250.
+    if (/^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(text)) text = text.replace(/,/g, "");
+  }
   return text || null;
 }

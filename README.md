@@ -16,6 +16,18 @@ npm run build && npm start     # http://127.0.0.1:3210   (npm run dev while deve
 | Search | Exact words, similar meaning, or both, with filters |
 | Cross-check | Compare a PDF with another PDF or a spreadsheet, invoice by invoice |
 
+## Tests
+
+```bash
+npm run typecheck
+npm run test:e2e       # about 1 minute, needs Google Chrome
+```
+
+The browser tests start the real backend with an empty temporary database next to this site, so your own documents are not
+touched. They need the backend's setup to be done and its database running. The backend is looked for in `../backend` and
+`../invoice-intelligence-backend`, or set `BACKEND_DIR`. Without Chrome: `npx playwright install chromium`, then
+`E2E_CHANNEL=chromium npm run test:e2e`.
+
 **The API key stays on the server.** The browser calls `/api/*` here, and
 [`app/api/[...path]/route.ts`](app/api/%5B...path%5D/route.ts) adds the key and forwards the request. It refuses
 requests from other sites and unknown host names. After logging in, the session token is kept in a cookie that scripts on the

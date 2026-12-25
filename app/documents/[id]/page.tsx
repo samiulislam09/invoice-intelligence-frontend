@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { get, send, type DocDetail, type Evidence, type Invoice } from "@/lib/api";
+import { FIELDS, get, send, type DocDetail, type Evidence, type Invoice } from "@/lib/api";
 import { plural, seconds, time } from "@/lib/format";
 
 const CHUNK = 100;
@@ -28,7 +28,9 @@ export default function Page() {
 
 function Review() {
   const { id } = useParams<{ id: string }>();
-  const wanted = Number(useSearchParams().get("invoice") ?? 1);
+  const params = useSearchParams();
+  const wanted = Number(params.get("invoice")) || 1;
+  const firstPage = Number(params.get("page")) || undefined;
   const router = useRouter();
   const [index, setIndex] = useState(Math.max(0, wanted - 1));
   const [onlyReview, setOnlyReview] = useState(false);
@@ -46,6 +48,8 @@ function Review() {
 
   const total = result.data?.total ?? 0;
   const invoice = result.data?.invoices[Math.min(index, Math.max(0, total - 1)) - start];
+  // After approving the last one in the list, or with an old link, the position can be past the end.
+  if (result.data && !result.isLoading && total > 0 && index >= total) setIndex(total - 1);
   const go = (n: number) => { setIndex(n); setFocus(null); };
   const reload = () => { doc.mutate(); result.mutate(); };
 
@@ -74,7 +78,7 @@ function Review() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><a href={`/api/documents/${id}/file`}><Download />Original</a></Button>
-          <Button asChild variant="outline"><a href={`/api/documents/${id}/result?limit=500`} target="_blank" rel="noreferrer"><Braces />JSON</a></Button>
+          <Button asChild variant="outline"><a href={`/api/documents/${id}/export`}><Braces />JSON</a></Button>
           <Confirm label="Reprocess" icon={RotateCw} title="Read the file again?" text="This replaces all results and corrections."
             onYes={() => act(async () => { await send("POST", `/documents/${id}/reprocess`); setIndex(0); setFocus(null); doc.mutate(); })} />
           <Confirm label="Delete" icon={Trash2} title="Delete this document?" text="The file, its results and your corrections are deleted for good." danger
@@ -96,8 +100,7 @@ function Review() {
           <div className="flex items-center gap-1 text-sm">
             <Button variant="outline" size="icon" disabled={index === 0} onClick={() => go(index - 1)} aria-label="Previous invoice"><ChevronLeft /></Button>
             <Label htmlFor="position" className="ml-2">Invoice</Label>
-            <Input id="position" type="number" min={1} max={total} className="mx-1 w-20 bg-card text-center tabular-nums" value={Math.min(index + 1, total)}
-              onChange={(e) => { const n = Number(e.target.value); if (n >= 1 && n <= total) go(n - 1); }} />
+            <Position value={Math.min(index + 1, total)} max={total} onChange={(n) => go(n - 1)} />
             <span className="mr-2 text-muted-foreground tabular-nums">of {total.toLocaleString("en")}</span>
             <Button variant="outline" size="icon" disabled={index >= total - 1} onClick={() => go(index + 1)} aria-label="Next invoice"><ChevronRight /></Button>
           </div>
@@ -105,9 +108,10 @@ function Review() {
         </div>
       )}
       {ready && onlyReview && result.data && total === 0 && <Card><Nothing icon={CircleCheck} title="Nothing left to review">Every invoice in this document is valid or approved.</Nothing></Card>}
+      {ready && invoice && isBlank(invoice) && <Notice tone="warn">No invoice was found in this document. If there is one, you can fill it in by hand.</Notice>}
       {ready && invoice && (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-          <PageView doc={d} invoice={invoice} focus={focus} />
+          <PageView doc={d} invoice={invoice} focus={focus} firstPage={firstPage} />
           <InvoiceForm key={invoice.id} invoice={invoice} onFocus={setFocus} onSaved={reload} />
         </div>
       )}
@@ -116,6 +120,17 @@ function Review() {
         <ol className="mt-3 space-y-1.5 text-muted-foreground">{d.events.map((e, i) => <li key={i} className="flex gap-4"><time className="w-28 shrink-0 tabular-nums">{time(e.created_at)}</time><span className="text-foreground">{e.message}</span></li>)}</ol>
       </details>
     </>
+  );
+}
+
+const isBlank = (i: Invoice) => FIELDS.every((f) => i[f] == null) && !i.line_items.length;
+
+/** Moves as soon as a valid number is typed. Until the field is left, it can also be empty or out of range. */
+function Position({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <Input id="position" type="number" min={1} max={max} className="mx-1 w-20 bg-card text-center tabular-nums" value={typed ?? value} onBlur={() => setTyped(null)}
+      onChange={(e) => { setTyped(e.target.value); const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= max) onChange(n); }} />
   );
 }
 

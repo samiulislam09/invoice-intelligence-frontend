@@ -9,12 +9,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { get, type Doc, type Evidence, type Invoice, type PageText } from "@/lib/api";
 
 /** The source next to the extracted values, with the value in focus marked on the page. */
-export function PageView({ doc, invoice, focus }: { doc: Doc; invoice: Invoice; focus: Evidence | null }) {
-  const [page, setPage] = useState(invoice.page_from);
+export function PageView({ doc, invoice, focus, firstPage }: { doc: Doc; invoice: Invoice; focus: Evidence | null; firstPage?: number }) {
+  const [page, setPage] = useState(firstPage ?? invoice.page_from);
+  const shownFor = useRef(invoice.id);
   const [mode, setMode] = useState<"image" | "text">("image");
   const [broken, setBroken] = useState(false);
   const sheet = !["pdf", "image"].includes(doc.kind);
-  useEffect(() => { setPage(invoice.page_from); setBroken(false); }, [invoice.id, invoice.page_from]);
+  useEffect(() => {
+    if (shownFor.current === invoice.id) return;
+    shownFor.current = invoice.id;
+    setPage(invoice.page_from);
+    setBroken(false);
+  }, [invoice.id, invoice.page_from]);
   useEffect(() => { if (focus?.page) { setPage(focus.page); setBroken(false); } }, [focus]);
 
   const asText = sheet || mode === "text";
@@ -41,7 +47,7 @@ export function PageView({ doc, invoice, focus }: { doc: Doc; invoice: Invoice; 
       {text.error && <div className="p-3 pb-0"><Problem error={text.error} /></div>}
       <div ref={frame} className="overflow-auto bg-muted/60 lg:max-h-[calc(100dvh-8.75rem)]">
         {asText ? (
-          !current ? !text.error && <Skeleton className="m-4 h-64" /> : sheet ? <Sheet key={current.page_no} text={current.text} firstRow={current.first_row ?? 1} source={(focus ?? invoice.evidence.invoice_number)?.raw ?? ""} exact={focus != null} /> : (
+          !current ? !text.error && <Skeleton className="m-4 h-64" /> : sheet ? <Sheet key={current.page_no} text={current.text} firstRow={current.first_row ?? 1} source={(focus ?? Object.values(invoice.evidence).find((e) => e.raw))?.raw ?? ""} exact={focus != null} /> : (
             <div className="bg-card p-4">
               {current.ocr_confidence != null && <p className="mb-3 text-muted-foreground">Read with OCR, {Math.round(current.ocr_confidence * 100)}% confidence.</p>}
               <pre className="font-mono text-xs/relaxed whitespace-pre-wrap">{current.error ?? (current.text || "This page has no text.")}</pre>

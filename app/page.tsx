@@ -26,7 +26,9 @@ export default function Documents() {
   const [status, setStatus] = useState<DocStatus | "">("");
   const [name, setName] = useState("");
   const [offset, setOffset] = useState(0);
-  const query = new URLSearchParams({ limit: String(PAGE), offset: String(offset), q: name, ...(status && { status }) });
+  const query = new URLSearchParams({ limit: String(PAGE), offset: String(offset), q: name });
+  if (status) query.append("status", status);
+  if (status === "processing") query.append("status", "queued"); // waiting is part of processing
   const working = (docs?: Doc[]) => docs?.some((d) => d.status === "queued" || d.status === "processing" || d.llm_status === "pending");
   const list = useSWR(`/documents?${query}`, get<{ total: number; documents: Doc[] }>, {
     refreshInterval: (data) => (working(data?.documents) ? 1000 : 10000),
@@ -35,6 +37,7 @@ export default function Documents() {
   const stats = useSWR("/stats", get<Stats>, { refreshInterval: working(list.data?.documents) ? 1000 : 10000 });
   const refresh = () => { list.mutate(); stats.mutate(); };
   const counts = stats.data?.documents ?? {};
+  const count = (s: DocStatus) => (counts[s] ?? 0) + (s === "processing" ? counts.queued ?? 0 : 0);
   const total = list.data?.total ?? 0;
   const all = Object.values(counts).reduce((a, b) => a + b, 0);
 
@@ -47,7 +50,7 @@ export default function Documents() {
       )}
       <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
         <Choice label="Filter by status" value={status} onChange={(v) => { setStatus(v); setOffset(0); }}
-          options={FILTERS.map(([value, label]) => [value, label, value ? counts[value] ?? 0 : all] as const)} />
+          options={FILTERS.map(([value, label]) => [value, label, value ? count(value) : all] as const)} />
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input type="search" placeholder="Find by file name" aria-label="Find by file name" className="h-9 bg-card pl-8" value={name}

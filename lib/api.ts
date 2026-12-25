@@ -1,3 +1,5 @@
+import { LABELS } from "./format";
+
 export type DocStatus = "queued" | "processing" | "completed" | "needs_review" | "failed";
 export type InvoiceStatus = "valid" | "needs_review" | "approved";
 
@@ -102,10 +104,26 @@ export interface UploadResult {
 
 export class ApiError extends Error {}
 
+type Invalid = { loc?: (string | number)[]; msg: string; type: string };
+
+/** ["body", "line_items", 1, "amount"] is what the page calls "Line 2 amount". */
+function place(loc: (string | number)[]): string {
+  const [, field, index, part] = loc;
+  if (field === "line_items" && typeof index === "number") return `Line ${index + 1} ${String(part ?? "").replace("_", " ")}`.trim();
+  const name = LABELS[field as Field] ?? String(field ?? "Request").replace("_", " ");
+  return name[0].toUpperCase() + name.slice(1);
+}
+function reason({ type, msg }: Invalid): string {
+  if (type.startsWith("decimal_max_places")) return "this has too many decimal places.";
+  if (type.startsWith("decimal")) return "this is not a number. Write it like 1234.50.";
+  if (type.startsWith("date")) return "this is not a date.";
+  if (type === "string_pattern_mismatch") return "use three letters, such as EUR.";
+  return msg.replace(/^Value error, /, "").replace(/\.?$/, ".");
+}
 function message(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) return detail.map((d) => `${(d.loc ?? []).slice(1).join(" ")}: ${String(d.msg).replace(/^Value error, /, "")}`).join(". ");
+  if (Array.isArray(detail)) return detail.map((d) => `${place(d.loc ?? [])}: ${reason(d)}`).join(" ");
   return `Something went wrong (${status}).`;
 }
 

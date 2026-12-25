@@ -18,7 +18,7 @@ const PAGE = 25;
 const EMPTY = { supplier: "", customer: "", currency: "", status: "", kind: "", date_from: "", date_to: "", total_min: "", total_max: "" };
 const MODES = [["hybrid", "Best match"], ["keyword", "Exact words"], ["semantic", "Similar meaning"]] as const;
 const HIT = "font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset";
-type Result = { total: number; results: SearchHit[]; pages: { document_id: string; filename: string; page_no: number; snippet: string }[] };
+type Result = { total: number; capped: boolean; results: SearchHit[]; pages: { document_id: string; filename: string; page_no: number; snippet: string }[] };
 
 export default function Search() {
   const [q, setQ] = useState("");
@@ -84,7 +84,7 @@ export default function Search() {
       {!data && !error && <Skeleton className="h-96 rounded-xl" />}
       {data && !error && (
         <>
-          <p className="mb-2 text-sm text-muted-foreground tabular-nums" role="status">{isLoading ? "Searching" : asked ? plural(data.total, "invoice") + " found" : plural(data.total, "invoice") + ", newest first"}</p>
+          <p className="mb-2 text-sm text-muted-foreground tabular-nums" role="status">{isLoading ? "Searching" : data.capped ? `Best ${data.total} matches` : asked ? plural(data.total, "invoice") + " found" : plural(data.total, "invoice") + ", newest first"}</p>
           {data.results.length > 0 && (
             <Card className="py-0"><ul className="divide-y">
               {data.results.map((r) => (
@@ -102,7 +102,7 @@ export default function Search() {
           )}
           {data.pages.length > 0 && (
             <><h2 className="mt-8 mb-2 text-lg font-semibold">Other pages</h2><Card className="py-0"><ul className="divide-y">{data.pages.map((p) => (
-              <li key={`${p.document_id}${p.page_no}`} className="relative px-4 py-3.5 hover:bg-muted/50"><Link href={`/documents/${p.document_id}`} className={HIT}>{p.filename}, page {p.page_no}</Link><Snippet text={p.snippet} /></li>
+              <li key={`${p.document_id}${p.page_no}`} className="relative px-4 py-3.5 hover:bg-muted/50"><Link href={`/documents/${p.document_id}?page=${p.page_no}`} className={HIT}>{p.filename}, page {p.page_no}</Link><Snippet text={p.snippet} /></li>
             ))}</ul></Card></>
           )}
           {!data.results.length && !data.pages.length && <Card><Nothing icon={SearchX} title={asked ? "Nothing found" : "No invoices match"}>{asked ? "Try fewer words, or Similar meaning." : "Change or clear the filters."}</Nothing></Card>}

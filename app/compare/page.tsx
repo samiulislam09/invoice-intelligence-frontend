@@ -75,7 +75,7 @@ export default function Compare() {
 
 function Picker({ id, label, value, other, onPick }: { id: string; label: string; value: Doc | null; other: Doc | null; onPick: (d: Doc | null) => void }) {
   const [q, setQ] = useState("");
-  const { data } = useSWR(value ? null : `/documents?limit=25&q=${encodeURIComponent(q)}`, get<{ documents: Doc[] }>, { keepPreviousData: true });
+  const { data } = useSWR(value ? null : `/documents?limit=25&status=completed&status=needs_review&q=${encodeURIComponent(q)}`, get<{ documents: Doc[] }>, { keepPreviousData: true });
   if (value) return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-medium">{label}</span>
@@ -86,7 +86,7 @@ function Picker({ id, label, value, other, onPick }: { id: string; label: string
       </div>
     </div>
   );
-  const options = (data?.documents ?? []).filter((d) => d.id !== other?.id && (d.status === "completed" || d.status === "needs_review"));
+  const options = (data?.documents ?? []).filter((d) => d.id !== other?.id);
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -107,7 +107,8 @@ function Outcome({ check }: { check: Crosscheck }) {
   const [kind, setKind] = useState<Kind>(first);
   const [limit, setLimit] = useState(SHOWN);
   const top = useRef<HTMLElement>(null);
-  useEffect(() => top.current?.scrollIntoView({ block: "start" }), []);
+  // Braces matter: new browsers return a promise here, and React would take it for a clean-up function.
+  useEffect(() => { top.current?.scrollIntoView({ block: "start" }); }, []);
   const rows = check.results.filter((r) => r.status === kind);
   const problems = check.summary.mismatch + check.summary.left_only + check.summary.right_only;
   const link = (side: "left" | "right", b: Brief) => (
