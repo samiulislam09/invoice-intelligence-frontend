@@ -7,7 +7,9 @@ import { SESSION_COOKIE } from "@/lib/session";
 
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 const API_KEY = process.env.API_KEY ?? "";
-const HOSTS = (process.env.ALLOWED_HOSTS ?? "localhost,127.0.0.1").split(",").map((h) => h.trim());
+// Vercel sets its variable to the production address of the project.
+const HOSTS = `${process.env.ALLOWED_HOSTS ?? "localhost,127.0.0.1"},${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? ""}`
+  .split(",").map((h) => h.trim()).filter(Boolean);
 const PASS_BACK = ["content-type", "content-length", "content-disposition", "cache-control"];
 
 function problem(status: number, detail: string) {
