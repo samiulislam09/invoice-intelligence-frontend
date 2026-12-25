@@ -10,6 +10,7 @@ npm run build && npm start     # http://127.0.0.1:3210   (npm run dev while deve
 
 | Page | What it does |
 |---|---|
+| Log in, Sign up | Every user sees only their own documents |
 | Documents | Upload many files, follow progress, filter by status |
 | A document | Original next to the extracted values. Clicking a value marks where it was read. Correct, approve, reprocess |
 | Search | Exact words, similar meaning, or both, with filters |
@@ -17,5 +18,6 @@ npm run build && npm start     # http://127.0.0.1:3210   (npm run dev while deve
 
 **The API key stays on the server.** The browser calls `/api/*` here, and
 [`app/api/[...path]/route.ts`](app/api/%5B...path%5D/route.ts) adds the key and forwards the request. It refuses
-requests from other sites and unknown host names. There is no login: anyone who can open this site can use it,
-so it listens on `127.0.0.1` only. Put it behind your sign-in before exposing it.
+requests from other sites and unknown host names. After logging in, the session token is kept in a cookie that scripts on the
+page can't read. Without a session, [`proxy.ts`](proxy.ts) leads to the login page, and the backend refuses every request.
+The site listens on `127.0.0.1`. To expose it, put HTTPS in front and add its name to `ALLOWED_HOSTS`.

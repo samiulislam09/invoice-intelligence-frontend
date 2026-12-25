@@ -1,7 +1,10 @@
 "use client";
-import { FileStack, GitCompareArrows, ScanText, Search } from "lucide-react";
+import { FileStack, GitCompareArrows, LogOut, ScanText, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import useSWR from "swr";
+import { Button } from "@/components/ui/button";
+import { get, send } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -12,6 +15,7 @@ const LINKS = [
 
 export function Nav() {
   const path = usePathname();
+  const outside = path === "/login" || path === "/signup";
   return (
     <header className="sticky top-0 z-40 border-b bg-card">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:gap-8 sm:px-6">
@@ -19,7 +23,7 @@ export function Nav() {
           <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><ScanText className="size-4.5" aria-hidden /></span>
           <span className="hidden md:inline">Document Intelligence</span>
         </Link>
-        <nav aria-label="Main" className="flex gap-1">
+        {!outside && <nav aria-label="Main" className="flex gap-1">
           {LINKS.map(({ href, label, icon: Icon }) => {
             const active = href === "/" ? path === "/" || path.startsWith("/documents") : path.startsWith(href);
             return (
@@ -30,8 +34,22 @@ export function Nav() {
               </Link>
             );
           })}
-        </nav>
+        </nav>}
+        {!outside && <Account />}
       </div>
     </header>
+  );
+}
+
+function Account() {
+  const { data } = useSWR("/auth/me", get<{ email: string }>, { revalidateOnFocus: false });
+  async function logOut() {
+    try { await send("POST", "/auth/logout"); } finally { location.assign("/login"); }
+  }
+  return (
+    <div className="ml-auto flex min-w-0 items-center gap-3">
+      {data && <span className="hidden truncate text-sm text-muted-foreground lg:inline" title={data.email}>{data.email}</span>}
+      <Button variant="ghost" onClick={logOut} aria-label="Log out" className="text-muted-foreground"><LogOut /><span className="hidden sm:inline">Log out</span></Button>
+    </div>
   );
 }

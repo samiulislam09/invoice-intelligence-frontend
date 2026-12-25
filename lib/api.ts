@@ -105,13 +105,20 @@ export class ApiError extends Error {}
 function message(body: unknown, status: number): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) return detail.map((d) => `${(d.loc ?? []).slice(1).join(" ")}: ${d.msg}`).join(". ");
+  if (Array.isArray(detail)) return detail.map((d) => `${(d.loc ?? []).slice(1).join(" ")}: ${String(d.msg).replace(/^Value error, /, "")}`).join(". ");
   return `Something went wrong (${status}).`;
+}
+
+/** The session has ended: log in again and come back. */
+function expired(status: number, path: string) {
+  if (status !== 401 || path === "/auth/login" || path === "/auth/signup") return;
+  location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init);
   const body = response.status === 204 ? null : await response.json().catch(() => null);
+  expired(response.status, path);
   if (!response.ok) throw new ApiError(message(body, response.status));
   return body as T;
 }
@@ -132,8 +139,11 @@ export function upload(files: File[], onProgress: (part: number) => void): Promi
     request.open("POST", "/api/documents");
     request.responseType = "json";
     request.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    request.onload = () =>
-      request.status < 300 ? resolve(request.response) : reject(new ApiError(message(request.response, request.status)));
+    request.onload = () => {
+      expired(request.status, "/documents");
+      if (request.status < 300) resolve(request.response);
+      else reject(new ApiError(message(request.response, request.status)));
+    };
     request.onerror = () => reject(new ApiError("The upload was interrupted. Check that the app is running."));
     request.send(form);
   });

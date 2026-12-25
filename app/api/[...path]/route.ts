@@ -1,4 +1,9 @@
-/** Passes requests to the backend and adds the API key, so the key never reaches the browser. */
+/**
+ * Passes requests to the backend and adds the API key, so the key never reaches the browser.
+ * The session token is kept in a cookie that scripts on the page can't read.
+ */
+import { cookies } from "next/headers";
+import { SESSION_COOKIE } from "@/lib/session";
 
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 const API_KEY = process.env.API_KEY ?? "";
@@ -21,6 +26,9 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
   const { path } = await params;
   const target = `${API_URL}/api/${path.map(encodeURIComponent).join("/")}${new URL(request.url).search}`;
   const headers = new Headers({ "X-API-Key": API_KEY });
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (token) headers.set("authorization", `Bearer ${token}`);
   const type = request.headers.get("content-type");
   if (type) headers.set("content-type", type);
   const hasBody = request.method !== "GET" && request.body !== null;
@@ -33,7 +41,15 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
       signal: request.signal,
       ...(hasBody ? { duplex: "half" } : {}),
     } as RequestInit);
-    const back = new Headers();
+    const route = path.join("/");
+    if (response.ok && (route === "auth/login" || route === "auth/signup")) {
+      const session = await response.json();
+      const https = (request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol).startsWith("https");
+      jar.set(SESSION_COOKIE, session.token, { httpOnly: true, sameSite: "lax", secure: https, path: "/", expires: new Date(session.expires_at) });
+      return Response.json(session.user, { status: response.status, headers: { "cache-control": "no-store" } });
+    }
+    if (route === "auth/logout" || (response.status === 401 && token)) jar.delete(SESSION_COOKIE);
+    const back = new Headers({ vary: "Cookie" }); // a page image kept by the browser is not shown to the next account
     for (const name of PASS_BACK) {
       const value = response.headers.get(name);
       if (value) back.set(name, value);
