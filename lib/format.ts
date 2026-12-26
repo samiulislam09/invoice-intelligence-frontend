@@ -4,7 +4,7 @@ export const LABELS: Record<Field, string> = {
   invoice_number: "Invoice number", invoice_date: "Invoice date", supplier_name: "Supplier", customer_name: "Customer",
   currency: "Currency", subtotal: "Subtotal", discount: "Discount", shipping: "Shipping", tax: "Tax", total: "Total",
 };
-export const SOURCES = { rule: "Read by rules", sheet: "From a cell", llm: "Read by Gemini", manual: "Entered by hand" };
+export const SOURCES = { rule: "Read by rules", sheet: "From a cell", llm: "Read by AI", manual: "Entered by hand" };
 
 /** Formats the decimal string itself, so large amounts are not rounded by floating point. */
 export function money(value: string | null | undefined, currency?: string | null): string {

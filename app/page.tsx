@@ -46,7 +46,7 @@ export default function Documents() {
       <Title lead="Upload invoices and receipts. Values are read, checked, and flagged when something doesn't add up.">Documents</Title>
       <Uploader onDone={refresh} />
       {stats.data && !stats.data.llm_enabled && (
-        <Notice>Gemini is off because no key is set. Clear documents are still read in full; unclear values are flagged for review.</Notice>
+        <Notice>AI is off because no Gemini or Groq key is set. Clear documents are still read in full; unclear values are flagged for review.</Notice>
       )}
       <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
         <Choice label="Filter by status" value={status} onChange={(v) => { setStatus(v); setOffset(0); }}
@@ -97,7 +97,7 @@ function Row({ doc: d }: { doc: Doc }) {
       <TableCell className="min-w-36 pr-4">
         <Status value={d.status} />
         {reading ? <Progress className="mt-2 h-1.5" value={(d.pages_done / d.page_count!) * 100} aria-label={`Reading ${d.filename}`} /> : null}
-        {d.llm_status === "pending" && <span className="mt-1 block text-xs text-muted-foreground">Gemini is checking</span>}
+        {d.llm_status === "pending" && <span className="mt-1 block text-xs text-muted-foreground">AI is checking</span>}
       </TableCell>
       <TableCell className={cn(WIDE, "text-right tabular-nums")}>
         {d.invoice_count ? d.invoice_count.toLocaleString("en") : "–"}

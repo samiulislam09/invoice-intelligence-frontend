@@ -42,7 +42,7 @@ function Review() {
   const d = doc.data;
   const ready = d && (d.status === "completed" || d.status === "needs_review");
   const start = Math.floor(index / CHUNK) * CHUNK;
-  // llm_status is part of the key so values filled in by Gemini appear without a reload.
+  // llm_status is part of the key so values filled in by AI appear without a reload.
   const key = ready ? `/documents/${id}/result?limit=${CHUNK}&offset=${start}${onlyReview ? "&status=needs_review" : ""}#${d.llm_status}` : null;
   const result = useSWR(key, (k: string) => get<{ total: number; invoices: Invoice[] }>(k.split("#")[0]), { keepPreviousData: true });
 
@@ -93,7 +93,7 @@ function Review() {
           <Progress className="h-1.5" value={d.page_count ? (d.pages_done / d.page_count) * 100 : 0} aria-label="Progress" />
         </Card>
       )}
-      {d.llm_status === "pending" && ready && <Notice tone="busy">Gemini is checking values the rules were unsure about. You can already work with the rest.</Notice>}
+      {d.llm_status === "pending" && ready && <Notice tone="busy">AI is checking values the rules were unsure about. You can already work with the rest.</Notice>}
 
       {ready && (d.invoice_count > 1 || onlyReview) && (
         <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
